@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Caminho do Contente — Tetris</title>
+<style>
+:root{--ink:#354532;--green:#6f8d5b;--cream:#f7efd9;--wood:#8b6244;--pink:#d98f91;--gold:#e6bd59}
+*{box-sizing:border-box}
+body{margin:0;background:#e9e2c8;color:var(--ink);font-family:Verdana,sans-serif;min-height:100vh}
+button,input{font:inherit}
+button{cursor:pointer;border:3px solid var(--ink);background:var(--gold);color:var(--ink);padding:10px 15px;border-radius:8px;font-weight:800;box-shadow:0 4px 0 var(--ink)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+header{background:#6f8d5b;border-bottom:6px solid #42563c;color:#fff4d6;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:clamp(18px,4vw,28px);margin:0;text-shadow:2px 2px #42563c}
+header nav{display:flex;gap:8px;flex-wrap:wrap}
+header nav button{font-size:13px;padding:8px 11px}
+main{max-width:1100px;margin:22px auto;padding:0 14px}
+.panel{background:var(--cream);border:5px solid var(--wood);border-radius:14px;padding:20px;box-shadow:0 7px 0 #65452f}
+.hidden{display:none!important}
+h2{margin-top:0}
+.hero{text-align:center;padding:30px 10px}
+.hero h2{font-size:clamp(26px,6vw,44px);color:#526e48;text-shadow:2px 2px #d5c49a}
+.hero p{max-width:620px;margin:10px auto 22px;line-height:1.6}
+.stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:18px 0}
+.stat{background:#fff9e9;border:3px solid #a9825c;padding:10px 15px;border-radius:9px;min-width:120px}
+.stat b{display:block;font-size:22px}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}
+.level{min-height:110px;background:#d8e2bd;border:3px solid #58704c;border-radius:12px;padding:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.level.locked{background:#d7d1bf;filter:grayscale(.7)}
+.level.done{background:#f4d98c}
+.level .num{font-size:25px;font-weight:900}
+.game-layout{display:grid;grid-template-columns:minmax(260px,300px) minmax(220px,1fr);gap:20px;align-items:start;justify-content:center}
+#board{display:block;width:min(100%,300px);height:auto;background:#1d2b24;border:6px solid #8b6244;border-radius:7px;image-rendering:pixelated;margin:auto}
+.side{display:grid;gap:12px}
+.info{background:#fff9e9;border:3px solid #a9825c;border-radius:10px;padding:12px}
+.info strong{font-size:23px}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.controls button{padding:13px 4px}
+.controls .wide{grid-column:span 3}
+.name-row{display:flex;gap:8px;flex-wrap:wrap}
+input{padding:11px;border:2px solid #98714f;border-radius:7px;min-width:0;flex:1}
+table{width:100%;border-collapse:collapse;background:#fff9e9}
+th,td{padding:10px;border-bottom:2px solid #e2d3b4;text-align:left}
+th{background:#d8e2bd}
+.note{font-size:13px;line-height:1.5;color:#5f654e}
+#message{font-weight:bold;min-height:24px;color:#526e48}
+@media(max-width:680px){.game-layout{grid-template-columns:1fr}.side{max-width:420px;margin:auto;width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌼 Caminho do Contente</h1>
+  <nav>
+    <button onclick="showScreen('home')">Início</button>
+    <button onclick="showScreen('map')">Fases</button>
+    <button onclick="showScreen('ranking')">🏆 Ranking</button>
+  </nav>
+</header>
+<main>
+<section id="home" class="panel hero">
+  <h2>Um bloco de cada vez! 🌱</h2>
+  <p>Entre no caminho, encaixe as peças, complete linhas e avance pelas fases. Quanto melhor jogar, maior será sua pontuação no ranking!</p>
+  <div class="stats">
+    <div class="stat">Fase desbloqueada<b id="homeLevel">1</b></div>
+    <div class="stat">Seu recorde<b id="homeBest">0</b></div>
+    <div class="stat">Fases concluídas<b id="homeDone">0</b></div>
+  </div>
+  <button onclick="showScreen('map')">🌻 JOGAR AGORA</button>
+</section>
+
+<section id="map" class="panel hidden">
+  <h2>🗺️ Caminho das fases</h2>
+  <p>Complete a meta de cada fase para abrir a próxima.</p>
+  <div id="levelMap" class="map"></div>
+</section>
+
+<section id="game" class="panel hidden">
+  <h2 id="gameTitle">Fase 1</h2>
+  <div class="game-layout">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div class="side">
+      <div class="info">Pontuação<br><strong id="score">0</strong></div>
+      <div class="info">Linhas<br><strong id="lines">0</strong> / <span id="goal">3</span></div>
+      <div class="info">Nível de velocidade<br><strong id="speedLevel">1</strong></div>
+      <div class="info">Próxima peça<br><canvas id="next" width="120" height="100"></canvas></div>
+      <div id="message"></div>
+      <div class="controls">
+        <button onclick="move(-1)">◀</button><button onclick="rotate()">⟳ Girar</button><button onclick="move(1)">▶</button>
+        <button onclick="softDrop()">▼ Descer</button><button onclick="hardDrop()" class="wide">⤓ QUEDA RÁPIDA</button>
+        <button onclick="togglePause()" class="wide" id="pauseBtn">Ⅱ Pausar</button>
+      </div>
+      <button onclick="backToMap()">Sair da fase</button>
+      <p class="note">Teclado: ← → mover · ↑ girar · ↓ descer · Espaço queda rápida · P pausar.</p>
+    </div>
+  </div>
+</section>
+
+<section id="result" class="panel hero hidden">
+  <h2 id="resultTitle">Fase concluída! ⭐</h2>
+  <p id="resultText"></p>
+  <div class="stats">
+    <div class="stat">Pontuação<b id="resultScore">0</b></div>
+    <div class="stat">Linhas<b id="resultLines">0</b></div>
+    <div class="stat">Estrelas<b id="resultStars">⭐</b></div>
+  </div>
+  <div class="name-row" style="max-width:520px;margin:18px auto">
+    <input id="playerName" maxlength="18" placeholder="Seu nome no ranking">
+    <button onclick="submitScore()">Enviar pontuação</button>
+  </div>
+  <p id="submitStatus" class="note"></p>
+  <button onclick="showScreen('map')">Voltar ao mapa</button>
+  <button id="nextLevelBtn" onclick="startLevel(currentLevel+1)">Próxima fase ➜</button>
+</section>
+
+<section id="ranking" class="panel hidden">
+  <h2>🏆 Ranking mundial</h2>
+  <p>As maiores pontuações enviadas pelos jogadores.</p>
+  <div id="rankingStatus" class="note">Carregando ranking...</div>
+  <table><thead><tr><th>#</th><th>Jogador</th><th>Pontos</th><th>Fase</th></tr></thead><tbody id="rankingRows"></tbody></table>
+  <p class="note">Sem configurar o Supabase, o jogo mostra apenas o ranking salvo neste navegador. Com o banco configurado, a tabela reúne jogadores do mundo todo.</p>
+  <button onclick="loadRanking()">Atualizar ranking</button>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// 1) COLOQUE A URL E A CHAVE ANON DO SEU PROJETO SUPABASE AQUI:
+const SUPABASE_URL = "SUA_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "SUA_CHAVE_ANON";
+let supabaseClient = null;
+if (SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY !== "SUA_CHAVE_ANON") {
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
+
+const COLS=10, ROWS=20, SIZE=30;
+const COLORS={I:"#68d7d0",O:"#f0d36b",T:"#b28bd5",S:"#88c978",Z:"#db7979",J:"#739bd6",L:"#e5a05f"};
+const SHAPES={
+ I:[[1,1,1,1]], O:[[1,1],[1,1]], T:[[0,1,0],[1,1,1]],
+ S:[[0,1,1],[1,1,0]], Z:[[1,1,0],[0,1,1]],
+ J:[[1,0,0],[1,1,1]], L:[[0,0,1],[1,1,1]]
+};
+const LEVELS=Array.from({length:10},(_,i)=>({goal:3+i*2,speed:850-i*65}));
+let unlocked=Number(localStorage.getItem("tetrisUnlocked")||1);
+let completed=JSON.parse(localStorage.getItem("tetrisCompleted")||"[]");
+let personalBest=Number(localStorage.getItem("tetrisBest")||0);
+let board, piece, nextPiece, score, lines, currentLevel=1, timer=null, running=false, paused=false, gameEnded=false;
+const canvas=document.getElementById("board"), ctx=canvas.getContext("2d");
+const nctx=document.getElementById("next").getContext("2d");
+function showScreen(id){
+  ["home","map","game","result","ranking"].forEach(s=>document.getElementById(s).classList.toggle("hidden",s!==id));
+  if(id==="home") updateHome();
+  if(id==="map") renderMap();
+  if(id==="ranking") loadRanking();
+}
+function updateHome(){
+ document.getElementById("homeLevel").textContent=unlocked;
+ document.getElementById("homeBest").textContent=personalBest;
+ document.getElementById("homeDone").textContent=completed.length;
+}
+function renderMap(){
+ const el=document.getElementById("levelMap"); el.innerHTML="";
+ LEVELS.forEach((lv,i)=>{
+  const n=i+1, done=completed.includes(n), open=n<=unlocked;
+  const b=document.createElement("button");
+  b.className="level "+(done?"done":open?"":"locked");
+  b.disabled=!open; b.innerHTML=`<span class="num">${done?"⭐":open?"🌼":"🔒"} ${n}</span><span>${lv.goal} linhas para vencer</span>`;
+  b.onclick=()=>startLevel(n); el.appendChild(b);
+ });
+}
+function randomType(){return Object.keys(SHAPES)[Math.floor(Math.random()*7)]}
+function cloneShape(type){return SHAPES[type].map(r=>r.slice())}
+function newPiece(type){return {type,matrix:cloneShape(type),x:Math.floor(COLS/2)-Math.ceil(cloneShape(type)[0].length/2),y:0}}
+function startLevel(n){
+ if(n>unlocked)return;
+ currentLevel=n; board=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+ score=0; lines=0; paused=false; gameEnded=false; running=true;
+ piece=newPiece(randomType()); nextPiece=newPiece(randomType());
+ document.getElementById("gameTitle").textContent=`Fase ${n} — complete ${LEVELS[n-1].goal} linhas`;
+ document.getElementById("goal").textContent=LEVELS[n-1].goal;
+ document.getElementById("message").textContent="Boa sorte! 🌻";
+ document.getElementById("pauseBtn").textContent="Ⅱ Pausar";
+ showScreen("game"); updateHUD(); draw();
+ clearInterval(timer); timer=setInterval(tick,LEVELS[n-1].speed);
+}
+function collide(p,dx=0,dy=0,m=p.matrix){
+ for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++)if(m[y][x]){
+  const nx=p.x+x+dx, ny=p.y+y+dy;
+  if(nx<0||nx>=COLS||ny>=ROWS)return true;
+  if(ny>=0&&board[ny][nx])return true;
+ }
+ return false;
+}
+function move(dx){if(!running||paused)return;if(!collide(piece,dx,0)){piece.x+=dx;draw()}}
+function rotate(){
+ if(!running||paused)return;
+ const m=piece.matrix[0].map((_,i)=>piece.matrix.map(r=>r[i]).reverse());
+ if(!collide(piece,0,0,m))piece.matrix=m;
+ else if(!collide(piece,-1,0,m)){piece.x--;piece.matrix=m}
+ draw();
+}
+function softDrop(){if(!running||paused)return;if(!collide(piece,0,1)){piece.y++;score+=1}else lockPiece();updateHUD();draw()}
+function hardDrop(){
+ if(!running||paused)return;let d=0;
+ while(!collide(piece,0,1)){piece.y++;d++}
+ score+=d*2;lockPiece();updateHUD();draw();
+}
+function tick(){if(!running||paused)return;if(!collide(piece,0,1)){piece.y++}else lockPiece();draw()}
+function lockPiece(){
+ piece.matrix.forEach((r,y)=>r.forEach((v,x)=>{if(v&&piece.y+y>=0)board[piece.y+y][piece.x+x]=piece.type}));
+ let cleared=0;
+ for(let y=ROWS-1;y>=0;y--)if(board[y].every(Boolean)){board.splice(y,1);board.unshift(Array(COLS).fill(null));cleared++;y++}
+ if(cleared){lines+=cleared;score+=[0,100,300,500,800][cleared]*currentLevel}
+ updateHUD();
+ if(lines>=LEVELS[currentLevel-1].goal){winGame();return}
+ piece=nextPiece;nextPiece=newPiece(randomType());
+ if(collide(piece)){endGame(false)}
+}
+function drawCell(context,x,y,color,size){
+ context.fillStyle=color;context.fillRect(x*size+1,y*size+1,size-2,size-2);
+ context.fillStyle="rgba(255,255,255,.22)";context.fillRect(x*size+3,y*size+3,size-6,4);
+ context.strokeStyle="rgba(0,0,0,.25)";context.strokeRect(x*size+1,y*size+1,size-2,size-2);
+}
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle="#1d2b24";ctx.fillRect(0,0,canvas.width,canvas.height);
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+  ctx.strokeStyle="#34483a";ctx.strokeRect(x*SIZE,y*SIZE,SIZE,SIZE);
+  if(board[y][x])drawCell(ctx,x,y,COLORS[board[y][x]],SIZE);
+ }
+ if(piece)piece.matrix.forEach((r,y)=>r.forEach((v,x)=>{if(v)drawCell(ctx,piece.x+x,piece.y+y,COLORS[piece.type],SIZE)}));
+ nctx.clearRect(0,0,120,100);nctx.fillStyle="#fff9e9";nctx.fillRect(0,0,120,100);
+ const m=nextPiece.matrix, ox=(120-m[0].length*22)/2, oy=(100-m.length*22)/2;
+ m.forEach((r,y)=>r.forEach((v,x)=>{if(v){nctx.fillStyle=COLORS[nextPiece.type];nctx.fillRect(ox+x*22+1,oy+y*22+1,20,20)}}));
+}
+function updateHUD(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("lines").textContent=lines;
+ document.getElementById("speedLevel").textContent=currentLevel;
+}
+function togglePause(){
+ if(!running)return;paused=!paused;
+ document.getElementById("pauseBtn").textContent=paused?"▶ Continuar":"Ⅱ Pausar";
+ document.getElementById("message").textContent=paused?"Jogo pausado":"Vamos continuar!";
+}
+function winGame(){
+ running=false;clearInterval(timer);gameEnded=true;
+ completed=[...new Set([...completed,currentLevel])].sort((a,b)=>a-b);
+ unlocked=Math.max(unlocked,Math.min(10,currentLevel+1));
+ localStorage.setItem("tetrisCompleted",JSON.stringify(completed));
+ localStorage.setItem("tetrisUnlocked",unlocked);
+ finishScreen(true);
+}
+function endGame(won){
+ running=false;clearInterval(timer);gameEnded=true;finishScreen(won);
+}
+function finishScreen(won){
+ if(score>personalBest){personalBest=score;localStorage.setItem("tetrisBest",personalBest)}
+ document.getElementById("resultTitle").textContent=won?"Fase concluída! ⭐":"Fim de jogo!";
+ document.getElementById("resultText").textContent=won?
+  `Você completou a fase ${currentLevel}! A próxima fase está liberada.`:
+  `A pilha chegou ao topo. Tente novamente para alcançar ${LEVELS[currentLevel-1].goal} linhas.`;
+ document.getElementById("resultScore").textContent=score;
+ document.getElementById("resultLines").textContent=lines;
+ document.getElementById("resultStars").textContent=won?(score>1500?"⭐⭐⭐":score>700?"⭐⭐":"⭐"):"—";
+ document.getElementById("nextLevelBtn").classList.toggle("hidden",!won||currentLevel===10);
+ document.getElementById("submitStatus").textContent="";
+ document.getElementById("playerName").value=localStorage.getItem("tetrisPlayerName")||"";
+ showScreen("result");
+}
+function backToMap(){running=false;clearInterval(timer);showScreen("map")}
+document.addEventListener("keydown",e=>{
+ if(document.getElementById("game").classList.contains("hidden"))return;
+ if(["ArrowLeft","ArrowRight","ArrowDown","ArrowUp"," "].includes(e.key))e.preventDefault();
+ if(e.key==="ArrowLeft")move(-1);else if(e.key==="ArrowRight")move(1);
+ else if(e.key==="ArrowDown")softDrop();else if(e.key==="ArrowUp"||e.key.toLowerCase()==="x")rotate();
+ else if(e.code==="Space")hardDrop();else if(e.key.toLowerCase()==="p")togglePause();
+});
+function localScores(){
+ return JSON.parse(localStorage.getItem("tetrisLocalScores")||"[]");
+}
+async function submitScore(){
+ const name=(document.getElementById("playerName").value.trim()||"Jogador").slice(0,18);
+ localStorage.setItem("tetrisPlayerName",name);
+ const row={player_name:name,score,level:currentLevel,lines};
+ const local=[...localScores(),row].sort((a,b)=>b.score-a.score).slice(0,50);
+ localStorage.setItem("tetrisLocalScores",JSON.stringify(local));
+ if(supabaseClient){
+  document.getElementById("submitStatus").textContent="Enviando ao ranking mundial...";
+  const {error}=await supabaseClient.from("tetris_scores").insert(row);
+  document.getElementById("submitStatus").textContent=error?
+   "Não foi possível enviar ao ranking mundial. Seu resultado ficou salvo neste navegador.":
+   "Pontuação enviada ao ranking mundial! 🏆";
+ }else{
+  document.getElementById("submitStatus").textContent="Salvo neste navegador. Configure o Supabase para publicar no ranking mundial.";
+ }
+}
+async function loadRanking(){
+ const status=document.getElementById("rankingStatus"), tbody=document.getElementById("rankingRows");
+ status.textContent=supabaseClient?"Buscando melhores jogadores...":"Modo local: configure o Supabase para ranking mundial.";
+ let rows=[];
+ if(supabaseClient){
+  const {data,error}=await supabaseClient.from("tetris_scores").select("player_name,score,level").order("score",{ascending:false}).limit(50);
+  if(!error&&data)rows=data;else status.textContent="Falha ao carregar o ranking online. Mostrando resultados locais.";
+ }
+ if(!supabaseClient||!rows.length)rows=localScores().sort((a,b)=>b.score-a.score).slice(0,50);
+ tbody.innerHTML="";
+ if(!rows.length){tbody.innerHTML='<tr><td colspan="4">Ainda não há pontuações. Seja o primeiro!</td></tr>';return}
+ rows.forEach((r,i)=>{const tr=document.createElement("tr");[i+1,r.player_name,r.score,`Fase ${r.level}`].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});tbody.appendChild(tr)});
+}
+updateHome();renderMap();
+</script>
+</body>
+</html>
